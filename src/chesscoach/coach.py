@@ -31,6 +31,9 @@ one-offs. Do not build advice on a single game. Mention time management only if 
 - For each of the top 3 weaknesses: what goes wrong (with numbers), the concept to study and \
 why it matters, one or two example positions from the data (link them), and a concrete \
 exercise (for example Lichess puzzle themes such as "fork", "hangingPiece", "endgame").
+- For openings, prefer `recurring_opening_decisions`: name the exact position (the move \
+sequence in `line`), the move the player keeps choosing, how often, and the engine's move. \
+These are concrete fixes the player can learn before the next game.
 - End with a short weekly plan. Markdown, at most about 1200 words, address the player as "you"."""
 
 
@@ -59,6 +62,15 @@ def build_payload(summary: dict, df: pd.DataFrame, top_n: int = 5) -> dict:
         return t.head(top_n).round(3).to_dict("records") if isinstance(t, pd.DataFrame) else t
 
     types = summary["by_mistake_type"].head(top_n)
+    openings = summary.get("openings")
+    opening_part = {}
+    if openings:
+        opening_part = {
+            "recurring_opening_decisions": openings["recurring_decisions"].head(top_n)
+            .drop(columns=["cost"]).to_dict("records"),
+            "opening_problem_positions": openings["problem_positions"].head(3)
+            .drop(columns=["cost"]).to_dict("records"),
+        }
     return {
         "analyzed_games": summary["analyzed_games"],
         "mistakes_considered": summary["mistakes_considered"],
@@ -70,6 +82,7 @@ def build_payload(summary: dict, df: pd.DataFrame, top_n: int = 5) -> dict:
         "recurring_by_phase": table("by_phase"),
         "recurring_tactical_motifs": table("by_motif"),
         "openings_with_early_mistakes": table("by_opening"),
+        **opening_part,
         "worst_scoring_openings": table("opening_results"),
         "time_management": summary["time_management"],
         "discounted_one_offs": summary["discounted_one_offs"],

@@ -1,4 +1,4 @@
-"""Command line: chesscoach fetch | analyze | patterns | label | train | predict | report | status"""
+"""Command line: chesscoach fetch | analyze | patterns | openings | label | train | predict | report | status"""
 
 from __future__ import annotations
 
@@ -59,6 +59,50 @@ def cmd_patterns(con, settings, args):
     print("--- discounted_one_offs ---", s["discounted_one_offs"])
 
 
+def _print_block(title: str, df, render) -> None:
+    print(f"\n=== {title} ===")
+    if df.empty:
+        print("(nothing recurring yet)")
+        return
+    for i, r in enumerate(df.head(10).itertuples(), 1):
+        print(f"\n{i}. " + render(r))
+
+
+def cmd_openings(con, settings, args):
+    from .openings import summarize
+
+    s = summarize(con, args.max_moves, args.min_times, args.time_class, args.color)
+    print(f"{s['games']} games, {s['analysed_games']} analysed, first {args.max_moves} moves")
+
+    _print_block(
+        "Recurring opening decisions (same position, same move, loses every time)",
+        s["recurring_decisions"],
+        lambda r: (
+            f"[{r.color}] after {r.line or '(start)'}\n"
+            f"   you play {r.move}  {r.times}× (of {r.reached}× reached)  "
+            f"-{r.avg_loss:.0f}% win chance on average  you score {r.score:.0%}\n"
+            f"   engine: {r.engine_line}\n   {r.board}"
+        ),
+    )
+    _print_block(
+        "Problem positions (high loss whatever you play)",
+        s["problem_positions"],
+        lambda r: (
+            f"[{r.color}] after {r.line or '(start)'}  reached {r.times}×\n"
+            f"   your moves: {r.my_moves}  -{r.avg_loss:.0f}% on average  you score {r.score:.0%}\n"
+            f"   engine: {r.engine_line}\n   {r.board}"
+        ),
+    )
+    _print_block(
+        "No fixed answer yet (different move each time)",
+        s["inconsistent_positions"],
+        lambda r: f"[{r.color}] after {r.line or '(start)'}  reached {r.times}×\n   your moves: {r.my_moves}",
+    )
+    print("\n=== How deep you know your lines (first mistake = 10%+ lost) ===")
+    kd = s["knowledge_depth"]
+    print(kd.head(15).to_string(index=False) if len(kd) else "(not enough analysed games yet)")
+
+
 def cmd_label(con, settings, args):
     from .mistake_types.label_cli import run
 
@@ -88,6 +132,9 @@ def cmd_report(con, settings, args):
     if df.empty:
         raise SystemExit("No analysed mistakes yet. Run fetch and analyze first.")
     summary = summarize(con, df, total, args.min_games)
+    from .openings import summarize as summarize_openings
+
+    summary["openings"] = summarize_openings(con)
     if args.export:
         path = export_prompt(summary, df, settings.reports_dir)
         print(f"Prompt written to {path}\nPaste its content into any chat assistant (Claude, ChatGPT, ...).")
@@ -121,6 +168,12 @@ def main(argv: list[str] | None = None) -> None:
             s.add_argument("--model", help="model name (default depends on the provider)")
             s.add_argument("--export", action="store_true",
                            help="no API: write the prompt to a file to paste into any chat assistant")
+
+    s = sub.add_parser("openings", help="recurring bad decisions in the opening, by exact position")
+    s.add_argument("--color", choices=["white", "black"])
+    s.add_argument("--max-moves", type=int, default=15, help="look at the first N moves")
+    s.add_argument("--min-times", type=int, default=3, help="a decision must repeat this often")
+    s.add_argument("--time-class", choices=["bullet", "blitz", "rapid", "daily"])
 
     s = sub.add_parser("label", help="label my mistakes by hand")
     s.add_argument("-n", type=int, default=50)

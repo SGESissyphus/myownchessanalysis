@@ -32,6 +32,7 @@ tactic_allowed    131            0.32   98.4        24.10
 *(Example numbers.)*
 
 - **Recurring weaknesses** by mistake type, game phase, tactical motif (forks, mates) and opening.
+- **Your opening mistakes by exact position**: the moves you keep playing that cost you, and what the engine plays instead.
 - **Your worst-scoring openings**, by colour.
 - **Time management**: how often time trouble costs you games.
 - **A written study plan** (optional, by Claude, a local model, or any chat assistant): your top 3 weaknesses, what to study,
@@ -119,6 +120,42 @@ blunders in one disaster game are not a pattern.
 
 Time-trouble mistakes are still counted under *time management*, so if they happen
 often you will see that.
+
+---
+
+## Opening analysis
+
+```bash
+chesscoach openings                  # both colours, first 15 moves
+chesscoach openings --color black --min-times 5
+```
+
+This looks at exact **positions**, not opening names, so the same position reached
+through a different move order counts together. It shows four things:
+
+1. **Recurring opening decisions:** the same move in the same position, played again
+   and again, that costs winning chances every time. With the engine's move and line, so
+   you know exactly what to play instead next time.
+2. **Problem positions:** positions you handle badly whatever you play. Usually an
+   opponent move (or trap) you don't know how to answer.
+3. **No fixed answer yet:** positions you reach often but answer differently each time
+   (at least 3 real alternatives and no clear main move).
+4. **How deep you know your lines:** for each start (first two moves each), how many
+   games have a 10%+ mistake in the first 15 moves, and at which move.
+
+```
+1. [white] after 1.d4 e5 2.dxe5 Nc6 3.Nf3 Qe7 4.Bf4 Qb4+ 5.Bd2 Qxb2  reached 6×
+   your moves: Nc3 5×, Bc3 1×  -30% on average  you score 50%
+   engine: 6.Nc3 Bb4 7.Rb1 Qa3 8.Nd5 Bxd2+
+```
+
+How often you play something counts all your games. The engine numbers come only from
+analysed games, so analyse more games to find more recurring decisions. Small losses of a
+few percent in the opening can be engine noise, so a decision is only flagged when it
+loses at least 5% on average and repeats.
+
+The study plan (`chesscoach report`) uses these results too, so its opening advice
+names exact positions and moves.
 
 ---
 
@@ -234,6 +271,7 @@ and [`src/chesscoach/features.py`](src/chesscoach/features.py).
 | `chesscoach fetch --user NAME` | Download all games (only new ones on later runs) |
 | `chesscoach analyze` | Run Stockfish over games not analysed yet |
 | `chesscoach patterns` | Show recurring weaknesses |
+| `chesscoach openings` | Recurring bad decisions in the opening, by exact position |
 | `chesscoach label` | Label your mistakes by hand |
 | `chesscoach train` | Train the mistake-type classifier |
 | `chesscoach predict` | Label all mistakes with the classifier |
@@ -280,6 +318,7 @@ src/chesscoach/
   significance.py   weighting of single mistakes
   dataset.py        all mistakes as one table
   patterns.py       recurring weaknesses across games
+  openings.py       opening analysis by position (recurring decisions, problem positions)
   mistake_types/    labels, rule baseline, labelling, training, prediction
   coach.py          study plan (Anthropic, Abacus.AI, Ollama, OpenAI-compatible, or export)
   cli.py            commands

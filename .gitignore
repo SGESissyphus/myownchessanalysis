@@ -7,3 +7,6 @@ __pycache__/
 # Personal data: downloaded games, engine analysis, labels, trained models, reports
 data/
 reports/
+
+# macOS
+.DS_Store

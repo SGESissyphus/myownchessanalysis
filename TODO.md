@@ -14,7 +14,10 @@
 ## Analysis
 - [ ] Parallel analysis with several Stockfish processes
 - [ ] Group openings into families: chess.com names are very specific ("Giuoco Piano Game 4.O O Nf6 5.d3 h6"), so each one has only a few games
-- [ ] Opening tree: where exactly do I leave theory, and how does it go from there
+- [x] Opening analysis by position: recurring decisions, problem positions, consistency, depth (`chesscoach openings`)
+- [ ] Opening drill: quiz me on my own recurring opening positions (spaced repetition), or export them as a Lichess study / PGN
+- [ ] Compare my opening moves with the Lichess opening explorer (theory or rare sideline?)
+- [ ] Re-check flagged opening decisions at higher engine depth to filter out noise
 - [ ] More motifs: pins, skewers, back-rank, hanging pieces, discovered attacks
 - [ ] Trends over time: is a weakness getting better after studying it?
 
