@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+
+# Personal data: downloaded games, engine analysis, labels, trained models, reports
+data/
+reports/
