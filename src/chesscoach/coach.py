@@ -1,16 +1,16 @@
-"""Turn the recurring patterns into a personal study plan with Claude.
+"""Turn the recurring patterns into a personal study plan with a language model.
 
-Claude only explains: every chess fact (best moves, lines, evaluations) comes
-from Stockfish and is passed in. Claude is told not to calculate on its own.
+The model only explains: every chess fact (best moves, lines, evaluations) comes
+from Stockfish and is passed in. The model is told not to calculate on its own.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 
-import anthropic
 import pandas as pd
 
 from .features import pv_to_san
@@ -76,8 +76,24 @@ def build_payload(summary: dict, df: pd.DataFrame, top_n: int = 5) -> dict:
     }
 
 
-def write_report(summary: dict, df: pd.DataFrame, out_dir: Path, model: str) -> Path:
-    payload = build_payload(summary, df)
+PROVIDERS = {
+    # name: (default base URL, environment variable with the key, default model)
+    "anthropic": (None, "ANTHROPIC_API_KEY", "claude-opus-5-5"),
+    "abacus": ("https://routellm.abacus.ai/v1", "ABACUS_API_KEY", "route-llm"),
+    "ollama": ("http://localhost:11434/v1", None, "llama3.1"),
+    "openai": (None, "OPENAI_API_KEY", None),  # any OpenAI-compatible API: set CHESSCOACH_BASE_URL
+}
+
+
+def user_prompt(payload: dict) -> str:
+    return "Here is the analysis of my games as JSON. Write my study plan.\n\n" + json.dumps(
+        payload, indent=1, default=str
+    )
+
+
+def _ask_anthropic(prompt: str, model: str) -> str:
+    import anthropic
+
     client = anthropic.Anthropic()  # ANTHROPIC_API_KEY or an `ant auth login` profile
     response = client.beta.messages.create(
         model=model,
@@ -86,24 +102,66 @@ def write_report(summary: dict, df: pd.DataFrame, out_dir: Path, model: str) -> 
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
         system=SYSTEM,
-        messages=[
-            {
-                "role": "user",
-                "content": "Here is the analysis of my games as JSON. Write my study plan.\n\n"
-                + json.dumps(payload, indent=1, default=str),
-            }
-        ],
+        messages=[{"role": "user", "content": prompt}],
     )
     if response.stop_reason == "refusal":
         raise SystemExit("The model declined to write the report.")
     text = "".join(b.text for b in response.content if b.type == "text")
     if response.stop_reason == "max_tokens":
         text += "\n\n_(Report cut off at the token limit.)_"
+    return text
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    path = out_dir / f"study-plan-{time.strftime('%Y-%m-%d')}.md"
-    path.write_text(text)
-    (out_dir / f"study-plan-{time.strftime('%Y-%m-%d')}.json").write_text(
-        json.dumps(payload, indent=1, default=str)
+
+def _ask_openai_compatible(prompt: str, model: str, base_url: str | None, key_env: str | None) -> str:
+    try:
+        from openai import OpenAI
+    except ImportError:
+        raise SystemExit('This provider needs the OpenAI client: pip install -e ".[openai]"')
+    api_key = os.environ.get("CHESSCOACH_API_KEY") or (os.environ.get(key_env) if key_env else None)
+    if key_env and not api_key:
+        raise SystemExit(f"Set {key_env} (or CHESSCOACH_API_KEY) to your API key.")
+    client = OpenAI(base_url=base_url, api_key=api_key or "not-needed")
+    response = client.chat.completions.create(
+        model=model,
+        messages=[{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
     )
+    choice = response.choices[0]
+    text = choice.message.content or ""
+    if choice.finish_reason == "length":
+        text += "\n\n_(Report cut off at the token limit.)_"
+    return text
+
+
+def _write(out_dir: Path, name: str, text: str) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / name
+    path.write_text(text)
     return path
+
+
+def export_prompt(summary: dict, df: pd.DataFrame, out_dir: Path) -> Path:
+    """Write instructions + data to one file to paste into any chat assistant (no API needed)."""
+    payload = build_payload(summary, df)
+    text = f"{SYSTEM}\n\n---\n\n{user_prompt(payload)}\n"
+    return _write(out_dir, f"study-plan-prompt-{time.strftime('%Y-%m-%d')}.md", text)
+
+
+def write_report(summary: dict, df: pd.DataFrame, out_dir: Path, provider: str, model: str | None) -> Path:
+    if provider not in PROVIDERS:
+        raise SystemExit(f"Unknown provider {provider!r}. Choose one of: {', '.join(PROVIDERS)}")
+    default_url, key_env, default_model = PROVIDERS[provider]
+    model = model or default_model
+    if not model:
+        raise SystemExit("Set CHESSCOACH_MODEL (or --model) to the model name for this provider.")
+
+    payload = build_payload(summary, df)
+    prompt = user_prompt(payload)
+    if provider == "anthropic":
+        text = _ask_anthropic(prompt, model)
+    else:
+        base_url = os.environ.get("CHESSCOACH_BASE_URL") or default_url
+        text = _ask_openai_compatible(prompt, model, base_url, key_env)
+
+    day = time.strftime("%Y-%m-%d")
+    _write(out_dir, f"study-plan-{day}.json", json.dumps(payload, indent=1, default=str))
+    return _write(out_dir, f"study-plan-{day}.md", text + f"\n\n---\n_Written by {provider} / {model}._\n")

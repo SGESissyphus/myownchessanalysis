@@ -108,3 +108,33 @@ def test_parse_game():
     assert row["color"] == "white" and row["result"] == "win"
     assert row["opening"] == "Kings Pawn Opening"
     assert parse_game("example_player", {**g, "rules": "chess960"}) is None
+
+
+def test_openai_compatible_provider_sends_system_and_prompt(monkeypatch):
+    import sys
+    import types
+
+    from chesscoach import coach
+
+    sent = {}
+
+    class FakeOpenAI:
+        def __init__(self, base_url, api_key):
+            sent.update(base_url=base_url, api_key=api_key)
+            self.chat = types.SimpleNamespace(completions=types.SimpleNamespace(create=self.create))
+
+        def create(self, model, messages):
+            sent.update(model=model, messages=messages)
+            msg = types.SimpleNamespace(content="plan")
+            return types.SimpleNamespace(choices=[types.SimpleNamespace(message=msg, finish_reason="stop")])
+
+    monkeypatch.setitem(sys.modules, "openai", types.SimpleNamespace(OpenAI=FakeOpenAI))
+    monkeypatch.setenv("ABACUS_API_KEY", "test-key")
+    url, key_env, model = coach.PROVIDERS["abacus"]
+    assert coach._ask_openai_compatible("data", model, url, key_env) == "plan"
+    assert sent["base_url"] == "https://routellm.abacus.ai/v1" and sent["api_key"] == "test-key"
+    assert sent["messages"][0]["role"] == "system" and sent["messages"][1]["content"] == "data"
+
+    monkeypatch.delenv("ABACUS_API_KEY")
+    with pytest.raises(SystemExit, match="ABACUS_API_KEY"):
+        coach._ask_openai_compatible("data", model, url, key_env)

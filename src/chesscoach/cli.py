@@ -81,13 +81,19 @@ def cmd_predict(con, settings, args):
 
 
 def cmd_report(con, settings, args):
-    from .coach import write_report
+    from .coach import export_prompt, write_report
     from .patterns import summarize
 
     df, total = _mistakes(con, args)
     if df.empty:
         raise SystemExit("No analysed mistakes yet. Run fetch and analyze first.")
-    path = write_report(summarize(con, df, total, args.min_games), df, settings.reports_dir, settings.coach_model)
+    summary = summarize(con, df, total, args.min_games)
+    if args.export:
+        path = export_prompt(summary, df, settings.reports_dir)
+        print(f"Prompt written to {path}\nPaste its content into any chat assistant (Claude, ChatGPT, ...).")
+        return
+    provider = args.provider or settings.coach_provider
+    path = write_report(summary, df, settings.reports_dir, provider, args.model or settings.coach_model)
     print(f"Study plan written to {path}")
 
 
@@ -105,10 +111,16 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--max-games", type=int)
     s.add_argument("--time-class", choices=["bullet", "blitz", "rapid", "daily"])
 
-    for name, help_ in [("patterns", "show recurring weaknesses"), ("report", "write a study plan with Claude")]:
+    for name, help_ in [("patterns", "show recurring weaknesses"), ("report", "write a study plan with an AI model")]:
         s = sub.add_parser(name, help=help_)
         s.add_argument("--min-games", type=int, default=3, help="a pattern must appear in this many games")
         s.add_argument("--inaccuracies", action="store_true", help="also count inaccuracies")
+        if name == "report":
+            s.add_argument("--provider", choices=["anthropic", "abacus", "ollama", "openai"],
+                           help="who writes the plan (default: CHESSCOACH_PROVIDER or anthropic)")
+            s.add_argument("--model", help="model name (default depends on the provider)")
+            s.add_argument("--export", action="store_true",
+                           help="no API: write the prompt to a file to paste into any chat assistant")
 
     s = sub.add_parser("label", help="label my mistakes by hand")
     s.add_argument("-n", type=int, default=50)

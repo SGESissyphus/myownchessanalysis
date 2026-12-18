@@ -15,6 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+openai = ["openai>=1.40"]   # for --provider abacus / ollama / openai
 dev = ["pytest>=8"]
 
 [project.scripts]

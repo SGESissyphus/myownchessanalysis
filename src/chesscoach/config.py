@@ -26,4 +26,5 @@ class Settings:
     engine_depth: int = 14
     engine_threads: int = int(os.environ.get("STOCKFISH_THREADS", "4"))
     engine_hash_mb: int = 256
-    coach_model: str = field(default_factory=lambda: os.environ.get("CHESSCOACH_MODEL", "claude-opus-5-5"))
+    coach_provider: str = field(default_factory=lambda: os.environ.get("CHESSCOACH_PROVIDER", "anthropic"))
+    coach_model: str | None = field(default_factory=lambda: os.environ.get("CHESSCOACH_MODEL"))

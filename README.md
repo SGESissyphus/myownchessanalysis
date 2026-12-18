@@ -34,7 +34,7 @@ tactic_allowed    131            0.32   98.4        24.10
 - **Recurring weaknesses** by mistake type, game phase, tactical motif (forks, mates) and opening.
 - **Your worst-scoring openings**, by colour.
 - **Time management**: how often time trouble costs you games.
-- **A written study plan** (optional, uses Claude): your top 3 weaknesses, what to study,
+- **A written study plan** (optional, by Claude, a local model, or any chat assistant): your top 3 weaknesses, what to study,
   example positions from your games with links, and exercises.
 
 ---
@@ -157,24 +157,53 @@ you can tell whether training helped.
 
 ## Written study plan (optional)
 
+`chesscoach report` turns your patterns into a study plan: your top 3 weaknesses, what
+to study, example positions from your games with links, and exercises. It is saved in
+`reports/`. The AI model only gets the facts from Stockfish (numbers, positions,
+engine lines) and is told not to invent its own variations.
+
+You can choose who writes it:
+
+| Option | Cost | Command |
+|---|---|---|
+| **Paste into any chat** (Claude, ChatGPT, ...) | Free with your chat account | `chesscoach report --export` |
+| **Ollama** (local model on your computer) | Free, nothing leaves your computer | `chesscoach report --provider ollama` |
+| **Anthropic Claude API** (default) | Pay per use, usually well under a dollar | `chesscoach report` |
+| **Abacus.AI RouteLLM** | Abacus.AI API pricing | `chesscoach report --provider abacus` |
+| **Any OpenAI-compatible API** (OpenAI, OpenRouter, ...) | Depends on the provider | `chesscoach report --provider openai` |
+
+**Paste into any chat.** `--export` writes the instructions and your data into one file
+(`reports/study-plan-prompt-<date>.md`). Open it, copy everything, and paste it into a
+chat with your AI assistant.
+
+**Ollama.** Install [Ollama](https://ollama.com), download a model (`ollama pull llama3.1`),
+then:
 ```bash
-chesscoach report
+pip install -e ".[openai]"
+chesscoach report --provider ollama            # or --model qwen2.5:14b etc.
 ```
+Small local models write weaker plans than large hosted ones.
 
-This sends a summary of your patterns (numbers, positions in FEN, engine lines and links
-to your games) to Claude, which writes a study plan to `reports/study-plan-<date>.md`.
-Claude is instructed to only explain what the engine found and not to invent its own
-variations.
+**Anthropic Claude API.** Needs an Anthropic Console account with credits (separate from
+a Claude chat subscription). Sign in with `ant auth login`, or create a key at
+[platform.claude.com](https://platform.claude.com/keys/api-keys) and
+`export ANTHROPIC_API_KEY=...`.
 
-It needs an Anthropic API account and usually costs well under a dollar per report. Sign in
-with the Anthropic CLI (`ant auth login`), or create an API key at
-[console.anthropic.com](https://console.anthropic.com) and set it:
-
+**Abacus.AI.** Create an API key in your Abacus.AI account, then:
 ```bash
-export ANTHROPIC_API_KEY=sk-ant-...
+pip install -e ".[openai]"
+export ABACUS_API_KEY=...
+chesscoach report --provider abacus            # default model: route-llm
 ```
+Enterprise workspaces use their own URL: `export CHESSCOACH_BASE_URL=https://<workspace>.abacus.ai/v1`.
 
-Everything else works without it.
+**Other OpenAI-compatible APIs.**
+```bash
+pip install -e ".[openai]"
+export CHESSCOACH_BASE_URL=https://openrouter.ai/api/v1   # leave out for OpenAI itself
+export CHESSCOACH_API_KEY=...
+chesscoach report --provider openai --model <model name>
+```
 
 ---
 
@@ -188,7 +217,10 @@ All optional, set as environment variables:
 | `STOCKFISH_PATH` | found on `PATH` | Full path to the Stockfish program |
 | `STOCKFISH_THREADS` | 4 | CPU threads for Stockfish |
 | `CHESSCOACH_DATA` | `./data` | Where games, analysis and models are stored |
-| `CHESSCOACH_MODEL` | `claude-opus-5-5` | Claude model for `report` |
+| `CHESSCOACH_PROVIDER` | `anthropic` | Who writes the study plan: `anthropic`, `abacus`, `ollama`, `openai` |
+| `CHESSCOACH_MODEL` | depends on provider | Model for `report` |
+| `CHESSCOACH_BASE_URL` | depends on provider | API address for OpenAI-compatible providers |
+| `CHESSCOACH_API_KEY` | – | API key for OpenAI-compatible providers |
 
 The weights and thresholds are in [`src/chesscoach/significance.py`](src/chesscoach/significance.py)
 and [`src/chesscoach/features.py`](src/chesscoach/features.py).
@@ -205,7 +237,7 @@ and [`src/chesscoach/features.py`](src/chesscoach/features.py).
 | `chesscoach label` | Label your mistakes by hand |
 | `chesscoach train` | Train the mistake-type classifier |
 | `chesscoach predict` | Label all mistakes with the classifier |
-| `chesscoach report` | Write a study plan with Claude |
+| `chesscoach report` | Write a study plan with an AI model (or `--export` to paste it into a chat) |
 | `chesscoach status` | What is stored so far |
 
 Add `--help` to any command for its options.
@@ -236,7 +268,7 @@ chess.com API ──► fetch ──► SQLite ──► Stockfish (every positi
                                           │
         recurring patterns (at least N different games, each game counted once)
                                           │
-                     Claude writes the study plan (explains, never calculates)
+                     AI model writes the study plan (explains, never calculates)
 ```
 
 ```
@@ -249,7 +281,7 @@ src/chesscoach/
   dataset.py        all mistakes as one table
   patterns.py       recurring weaknesses across games
   mistake_types/    labels, rule baseline, labelling, training, prediction
-  coach.py          study plan with Claude
+  coach.py          study plan (Anthropic, Abacus.AI, Ollama, OpenAI-compatible, or export)
   cli.py            commands
 ```
 
